@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "files": [
+    "institution_country.jsonl",
+    "institution_same.jsonl",
+    "institution_distinct.jsonl",
+    "institution_discard.jsonl",
+    "institution_parent.jsonl",
+    "author_person.jsonl",
+    "revocations.jsonl"
+  ]
+}
