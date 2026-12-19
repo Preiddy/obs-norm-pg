@@ -27,7 +27,7 @@ Cada modelo del observatorio se construye a partir de un commit concreto de este
 
 Campos comunes: `uid` (UUIDv7, crece con el momento en que se tomó la decisión), `decided_by` (sha256 de quien decide, nunca un nombre), `decided_at` (UTC), `reason`, `evidence` y `assisted_by` (la IA que ayudó, si alguna). Los identificadores son los cortos de OpenAlex (`I…`, `A…`) y los ROR van sin prefijo.
 
-Vale la decisión más reciente no anulada sobre cada institución (en «distintas», sobre cada pareja; en autores, sobre cada autor; en la revisión por muestreo, sobre cada autoría); si coinciden en el segundo, la de `uid` mayor.
+Vale la decisión más reciente no anulada sobre cada institución (en «distintas», sobre cada pareja; en autores, sobre cada autor; en la revisión por muestreo, sobre cada autoría e institución propuesta); si coinciden en el segundo, la de `uid` mayor.
 
 `python3 scripts/validar.py` comprueba el formato, el orden, las anulaciones y que el estado vigente no tenga ciclos ni instituciones distintas y la misma a la vez. Lo ejecuta el CI en cada pull request.
 
