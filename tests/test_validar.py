@@ -97,8 +97,39 @@ class Validar(unittest.TestCase):
     def test_a_missing_file_or_another_version_is_refused(self) -> None:
         (self.root / "decisiones" / "revocations.jsonl").unlink()
         self.assertEqual(validar.validate(self.root), ["falta revocations.jsonl"])
-        (self.root / "decisiones" / "esquema.json").write_text('{"version": 2}')
-        self.assertIn("versión 1", validar.validate(self.root)[0])
+        (self.root / "decisiones" / "esquema.json").write_text('{"version": 3}')
+        self.assertIn("versión 1 ni la 2", validar.validate(self.root)[0])
+
+    def to_version_2(self) -> None:
+        schema = {"version": 2, "files": validar.files()}
+        (self.root / "decisiones" / "esquema.json").write_text(json.dumps(schema))
+        self.write("affiliation_verdict")
+
+    def test_version_2_adds_the_sampling_verdicts(self) -> None:
+        self.to_version_2()
+        verdict = {"work_id": "W5", "author_order": 2, "institution_id": "I1", "verdict": "right"}
+        self.write(
+            "affiliation_verdict",
+            {**verdict, **stamp(1, reason=None, evidence=None)},
+            {**verdict, "verdict": "wrong", **stamp(2)},
+        )
+        self.write("revocations", {**stamp(3), "revokes": {"type": "affiliation_verdict", "uid": uid(2)}})
+        self.assertEqual(validar.validate(self.root), [])
+
+    def test_a_bad_verdict_is_refused(self) -> None:
+        self.to_version_2()
+        self.write(
+            "affiliation_verdict",
+            {"work_id": "A5", "author_order": True, "institution_id": "W1", "verdict": "bien", **stamp(1)},
+        )
+        problems = " ".join(validar.validate(self.root))
+        for word in ("work_id", "author_order", "institution_id", "verdict"):
+            self.assertIn(word, problems)
+
+    def test_version_2_needs_the_verdict_file(self) -> None:
+        self.to_version_2()
+        (self.root / "decisiones" / "affiliation_verdict.jsonl").unlink()
+        self.assertEqual(validar.validate(self.root), ["falta affiliation_verdict.jsonl"])
 
 
 if __name__ == "__main__":

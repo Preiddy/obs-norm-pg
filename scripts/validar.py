@@ -11,7 +11,7 @@ import sys
 from collections import deque
 from pathlib import Path
 
-VERSION = 1
+VERSION = 2
 FOLDER = "decisiones"
 COMMON = ("decided_by", "decided_at", "reason", "evidence", "assisted_by", "uid")
 COLUMNS = {
@@ -21,8 +21,12 @@ COLUMNS = {
     "institution_discard": ("institution_id", "ror", *COMMON),
     "institution_parent": ("institution_id", "ror", "parent_id", "parent_ror", *COMMON),
     "author_person": ("author_id", "is_person", *COMMON),
+    "affiliation_verdict": ("work_id", "author_order", "institution_id", "verdict", *COMMON),
     "revocations": (*COMMON, "revokes"),
 }
+VERSION_1 = tuple(table for table in COLUMNS if table != "affiliation_verdict")
+WITHOUT_GROUNDS = frozenset({"institution_distinct", "affiliation_verdict"})
+VERDICTS = frozenset({"right", "wrong", "unknown"})
 TARGETS = {
     "institution_same": "same_as_id",
     "institution_distinct": "distinct_from_id",
@@ -33,13 +37,14 @@ HASH = re.compile(r"[0-9a-f]{64}")
 WHEN = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
 INSTITUTION = re.compile(r"I[1-9][0-9]*")
 AUTHOR = re.compile(r"A[1-9][0-9]*")
+WORK = re.compile(r"W[1-9][0-9]*")
 ROR = re.compile(r"0[0-9a-hj-km-np-tv-z]{6}[0-9]{2}")
 COUNTRY = re.compile(r"[A-Z]{2}")
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
 
 
-def files() -> list[str]:
-    return [f"{table}.jsonl" for table in COLUMNS]
+def files(tables: tuple[str, ...] = tuple(COLUMNS)) -> list[str]:
+    return [f"{table}.jsonl" for table in tables]
 
 
 def _text(value: object, *, required: bool) -> bool:
@@ -62,7 +67,7 @@ def event_errors(table: str, event: dict[str, object]) -> list[str]:
         errors.append("decided_by")
     if not _id(event["decided_at"], WHEN):
         errors.append("decided_at")
-    grounds_required = table != "institution_distinct"
+    grounds_required = table not in WITHOUT_GROUNDS
     for column in ("reason", "evidence"):
         if not _text(event[column], required=grounds_required):
             errors.append(column)
@@ -93,12 +98,22 @@ def event_errors(table: str, event: dict[str, object]) -> list[str]:
             errors.append("author_id")
         if event["is_person"] not in (0, 1) or isinstance(event["is_person"], bool):
             errors.append("is_person")
+    if table == "affiliation_verdict":
+        if not _id(event["work_id"], WORK):
+            errors.append("work_id")
+        order = event["author_order"]
+        if not isinstance(order, int) or isinstance(order, bool) or order < 1:
+            errors.append("author_order")
+        if not _id(event["institution_id"], INSTITUTION):
+            errors.append("institution_id")
+        if event["verdict"] not in VERDICTS:
+            errors.append("verdict")
     if table == "revocations":
         target_ref = event["revokes"]
         if not (
             isinstance(target_ref, dict)
             and set(target_ref) == {"type", "uid"}
-            and target_ref["type"] in TARGETS.keys() | {"institution_country", "institution_discard", "author_person"}
+            and target_ref["type"] in COLUMNS.keys() - {"revocations"}
             and _id(target_ref["uid"], UID)
         ):
             errors.append("revokes")
@@ -114,10 +129,13 @@ def read(folder: Path) -> tuple[dict[str, list[dict[str, object]]], list[str]]:
         schema = json.loads(schema_path.read_text(encoding="utf-8"))
     except json.JSONDecodeError:
         return {}, ["esquema.json no es JSON"]
-    if not isinstance(schema, dict) or schema.get("version") != VERSION or schema.get("files") != files():
-        return {}, [f"esquema.json no es la versión {VERSION} con los ficheros {files()}"]
+    version = schema.get("version") if isinstance(schema, dict) else None
+    tables = VERSION_1 if version == 1 else tuple(COLUMNS)
+    if version not in (1, VERSION) or isinstance(version, bool) or schema.get("files") != files(tables):
+        return {}, [f"esquema.json no es la versión 1 ni la {VERSION} con sus ficheros ({files()})"]
     events: dict[str, list[dict[str, object]]] = {}
-    for table, columns in COLUMNS.items():
+    for table in tables:
+        columns = COLUMNS[table]
         path = folder / f"{table}.jsonl"
         if not path.is_file():
             problems.append(f"falta {path.name}")
