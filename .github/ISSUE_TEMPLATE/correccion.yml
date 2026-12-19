@@ -1,0 +1,31 @@
+name: Proponer una corrección
+description: Una institución, un autor o una cadena de afiliación que debería normalizarse de otra forma
+labels: [propuesta]
+body:
+  - type: dropdown
+    id: tipo
+    attributes:
+      label: Tipo
+      options:
+        - Institución
+        - Autor
+        - Cadena de afiliación
+    validations:
+      required: true
+  - type: input
+    id: ids
+    attributes:
+      label: Identificadores de OpenAlex
+      placeholder: I123456789, A123456789…
+    validations:
+      required: true
+  - type: textarea
+    id: propuesta
+    attributes:
+      label: Qué debería cambiar y por qué
+    validations:
+      required: true
+  - type: input
+    id: fuente
+    attributes:
+      label: Fuente que lo respalda (opcional)

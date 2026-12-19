@@ -1,0 +1,16 @@
+name: Señalar un error en una decisión publicada
+description: Una decisión de este repositorio que parece equivocada
+labels: [error]
+body:
+  - type: input
+    id: decision
+    attributes:
+      label: Decisión (fichero y línea, o identificadores)
+    validations:
+      required: true
+  - type: textarea
+    id: motivo
+    attributes:
+      label: Por qué parece un error
+    validations:
+      required: true
