@@ -15,3 +15,7 @@ El formato de los ficheros se documentará cuando se publiquen las primeras deci
 ## Cómo colaborar
 
 Solo por **issue**: ver [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Licencia
+
+Dominio público, [CC0 1.0](LICENSE), como los datos de OpenAlex.
