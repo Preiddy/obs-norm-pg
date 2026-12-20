@@ -1,6 +1,6 @@
 # obs-norm-pg
 
-Decisiones de normalización del observatorio **observa-iberoamerica** sobre datos de [OpenAlex](https://openalex.org) (CC0).
+Decisiones de normalización para **observa-iberoamerica** sobre datos de [OpenAlex](https://openalex.org) (CC0).
 
 Aquí se publica, para que cualquiera pueda consultarlo, qué se ha corregido sobre los datos de OpenAlex y por qué:
 
