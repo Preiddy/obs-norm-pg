@@ -97,13 +97,20 @@ class Validar(unittest.TestCase):
     def test_a_missing_file_or_another_version_is_refused(self) -> None:
         (self.root / "decisiones" / "revocations.jsonl").unlink()
         self.assertEqual(validar.validate(self.root), ["falta revocations.jsonl"])
-        (self.root / "decisiones" / "esquema.json").write_text('{"version": 3}')
-        self.assertIn("versión 1 ni la 2", validar.validate(self.root)[0])
+        (self.root / "decisiones" / "esquema.json").write_text('{"version": 4}')
+        self.assertIn("versiones 1, 2 o 3", validar.validate(self.root)[0])
 
     def to_version_2(self) -> None:
-        schema = {"version": 2, "files": validar.files()}
+        schema = {"version": 2, "files": validar.files(validar.VERSION_2)}
         (self.root / "decisiones" / "esquema.json").write_text(json.dumps(schema))
         self.write("affiliation_verdict")
+
+    def to_version_3(self) -> None:
+        self.to_version_2()
+        schema = {"version": 3, "files": validar.files()}
+        (self.root / "decisiones" / "esquema.json").write_text(json.dumps(schema))
+        self.write("author_same")
+        self.write("author_different")
 
     def test_version_2_adds_the_sampling_verdicts(self) -> None:
         self.to_version_2()
@@ -130,6 +137,51 @@ class Validar(unittest.TestCase):
         self.to_version_2()
         (self.root / "decisiones" / "affiliation_verdict.jsonl").unlink()
         self.assertEqual(validar.validate(self.root), ["falta affiliation_verdict.jsonl"])
+
+
+    def test_version_3_adds_the_author_links(self) -> None:
+        self.to_version_3()
+        self.write(
+            "author_same",
+            {"author_id": "A1", "same_as_id": "A2", **stamp(1)},
+            {"author_id": "A2", "same_as_id": "A3", **stamp(2)},
+        )
+        self.write(
+            "author_different",
+            {"author_id": "A1", "different_from_id": "A9", **stamp(3, reason=None, evidence=None)},
+        )
+        self.write("revocations", {**stamp(4), "revokes": {"type": "author_same", "uid": uid(2)}})
+        self.assertEqual(validar.validate(self.root), [])
+
+    def test_a_bad_author_link_is_refused(self) -> None:
+        self.to_version_3()
+        self.write(
+            "author_same",
+            {"author_id": "A2", "same_as_id": "A1", **stamp(1)},
+            {"author_id": "A3", "same_as_id": "A3", **stamp(2)},
+            {"author_id": "I4", "same_as_id": "A5", **stamp(3, reason=None)},
+        )
+        self.write("author_different", {"author_id": "A1", "different_from_id": "W2", **stamp(4)})
+        problems = " ".join(validar.validate(self.root))
+        for word in ("A2 y A1: fuera de orden", "A3 y A3: fuera de orden", "author_id", "reason", "different_from_id"):
+            self.assertIn(word, problems)
+
+    def test_profiles_kept_apart_cannot_end_up_joined(self) -> None:
+        self.to_version_3()
+        self.write(
+            "author_same",
+            {"author_id": "A1", "same_as_id": "A2", **stamp(1)},
+            {"author_id": "A2", "same_as_id": "A3", **stamp(2)},
+        )
+        self.write("author_different", {"author_id": "A1", "different_from_id": "A3", **stamp(3)})
+        self.assertIn("A1 y A3 son distintos y la misma persona", " ".join(validar.validate(self.root)))
+        self.write("revocations", {**stamp(4), "revokes": {"type": "author_same", "uid": uid(2)}})
+        self.assertEqual(validar.validate(self.root), [])
+
+    def test_version_3_needs_the_link_files(self) -> None:
+        self.to_version_3()
+        (self.root / "decisiones" / "author_different.jsonl").unlink()
+        self.assertEqual(validar.validate(self.root), ["falta author_different.jsonl"])
 
 
 if __name__ == "__main__":

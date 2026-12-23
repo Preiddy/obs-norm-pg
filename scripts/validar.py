@@ -11,7 +11,7 @@ import sys
 from collections import deque
 from pathlib import Path
 
-VERSION = 2
+VERSION = 3
 FOLDER = "decisiones"
 COMMON = ("decided_by", "decided_at", "reason", "evidence", "assisted_by", "uid")
 COLUMNS = {
@@ -22,10 +22,15 @@ COLUMNS = {
     "institution_parent": ("institution_id", "ror", "parent_id", "parent_ror", *COMMON),
     "author_person": ("author_id", "is_person", *COMMON),
     "affiliation_verdict": ("work_id", "author_order", "institution_id", "verdict", *COMMON),
+    "author_same": ("author_id", "same_as_id", *COMMON),
+    "author_different": ("author_id", "different_from_id", *COMMON),
     "revocations": (*COMMON, "revokes"),
 }
-VERSION_1 = tuple(table for table in COLUMNS if table != "affiliation_verdict")
-WITHOUT_GROUNDS = frozenset({"institution_distinct", "affiliation_verdict"})
+VERSION_2 = tuple(table for table in COLUMNS if table not in ("author_same", "author_different"))
+VERSION_1 = tuple(table for table in VERSION_2 if table != "affiliation_verdict")
+TABLES = {1: VERSION_1, 2: VERSION_2, VERSION: tuple(COLUMNS)}
+WITHOUT_GROUNDS = frozenset({"institution_distinct", "affiliation_verdict", "author_different"})
+AUTHOR_LINKS = {"author_same": "same_as_id", "author_different": "different_from_id"}
 VERDICTS = frozenset({"right", "wrong", "unknown"})
 TARGETS = {
     "institution_same": "same_as_id",
@@ -108,6 +113,15 @@ def event_errors(table: str, event: dict[str, object]) -> list[str]:
             errors.append("institution_id")
         if event["verdict"] not in VERDICTS:
             errors.append("verdict")
+    other = AUTHOR_LINKS.get(table)
+    if other is not None:
+        valid = True
+        for column in ("author_id", other):
+            if not _id(event[column], AUTHOR):
+                errors.append(column)
+                valid = False
+        if valid and not str(event["author_id"]) < str(event[other]):
+            errors.append(f"{event['author_id']} y {event[other]}: fuera de orden o el mismo perfil")
     if table == "revocations":
         target_ref = event["revokes"]
         if not (
@@ -130,9 +144,9 @@ def read(folder: Path) -> tuple[dict[str, list[dict[str, object]]], list[str]]:
     except json.JSONDecodeError:
         return {}, ["esquema.json no es JSON"]
     version = schema.get("version") if isinstance(schema, dict) else None
-    tables = VERSION_1 if version == 1 else tuple(COLUMNS)
-    if version not in (1, VERSION) or isinstance(version, bool) or schema.get("files") != files(tables):
-        return {}, [f"esquema.json no es la versión 1 ni la {VERSION} con sus ficheros ({files()})"]
+    tables = TABLES.get(version) if isinstance(version, int) and not isinstance(version, bool) else None
+    if tables is None or schema.get("files") != files(tables):
+        return {}, [f"esquema.json no es de las versiones 1, 2 o {VERSION} con sus ficheros ({files()})"]
     events: dict[str, list[dict[str, object]]] = {}
     for table in tables:
         columns = COLUMNS[table]
@@ -187,9 +201,10 @@ def _cycle(start: str, targets: dict[str, str | None]) -> list[str] | None:
     return None
 
 
-def _group(start: str, same: dict[str, str | None]) -> set[str]:
+def _group(start: str, same: dict[str, str | None] | list[tuple[str, str]]) -> set[str]:
     graph: dict[str, set[str]] = {}
-    for child, main in same.items():
+    pairs = same.items() if isinstance(same, dict) else same
+    for child, main in pairs:
         if main is not None:
             graph.setdefault(child, set()).add(main)
             graph.setdefault(main, set()).add(child)
@@ -232,6 +247,12 @@ def state_problems(events: dict[str, list[dict[str, object]]]) -> list[str]:
     for event in _latest(active("institution_distinct")).values():
         if event["distinct_from_id"] in _group(str(event["institution_id"]), same):  # type: ignore[arg-type]
             problems.append(f"{event['institution_id']} y {event['distinct_from_id']} son distintas y la misma a la vez")
+    joined = [(str(event["author_id"]), str(event["same_as_id"])) for event in active("author_same")]
+    for event in active("author_different"):
+        if str(event["different_from_id"]) in _group(str(event["author_id"]), joined):
+            problems.append(
+                f"{event['author_id']} y {event['different_from_id']} son distintos y la misma persona a la vez"
+            )
     return problems
 
 
