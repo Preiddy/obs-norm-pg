@@ -8,10 +8,11 @@ from __future__ import annotations
 import json
 import re
 import sys
+import unicodedata
 from collections import deque
 from pathlib import Path
 
-VERSION = 3
+VERSION = 4
 FOLDER = "decisiones"
 COMMON = ("decided_by", "decided_at", "reason", "evidence", "assisted_by", "uid")
 COLUMNS = {
@@ -24,11 +25,13 @@ COLUMNS = {
     "affiliation_verdict": ("work_id", "author_order", "institution_id", "verdict", *COMMON),
     "author_same": ("author_id", "same_as_id", *COMMON),
     "author_different": ("author_id", "different_from_id", *COMMON),
+    "affiliation_text": ("text", "context", "institution_id", "ror", "not_institution_id", "not_ror", *COMMON),
     "revocations": (*COMMON, "revokes"),
 }
-VERSION_2 = tuple(table for table in COLUMNS if table not in ("author_same", "author_different"))
+VERSION_3 = tuple(table for table in COLUMNS if table != "affiliation_text")
+VERSION_2 = tuple(table for table in VERSION_3 if table not in ("author_same", "author_different"))
 VERSION_1 = tuple(table for table in VERSION_2 if table != "affiliation_verdict")
-TABLES = {1: VERSION_1, 2: VERSION_2, VERSION: tuple(COLUMNS)}
+TABLES = {1: VERSION_1, 2: VERSION_2, 3: VERSION_3, VERSION: tuple(COLUMNS)}
 WITHOUT_GROUNDS = frozenset({"institution_distinct", "affiliation_verdict", "author_different"})
 AUTHOR_LINKS = {"author_same": "same_as_id", "author_different": "different_from_id"}
 VERDICTS = frozenset({"right", "wrong", "unknown"})
@@ -45,6 +48,7 @@ AUTHOR = re.compile(r"A[1-9][0-9]*")
 WORK = re.compile(r"W[1-9][0-9]*")
 ROR = re.compile(r"0[0-9a-hj-km-np-tv-z]{6}[0-9]{2}")
 COUNTRY = re.compile(r"[A-Z]{2}")
+SPACES = re.compile(r"[\t\n\f\r ]+")
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
 
 
@@ -62,6 +66,47 @@ def _id(value: object, pattern: re.Pattern[str], *, required: bool = True) -> bo
     if value is None:
         return not required
     return isinstance(value, str) and pattern.fullmatch(value) is not None
+
+
+def fragment(text: str) -> str:
+    marks = ("Mn", "Mc", "Me")
+    bare = "".join(c for c in unicodedata.normalize("NFD", text) if unicodedata.category(c) not in marks)
+    lowered = "".join(
+        c.lower() if len(c.lower()) == 1 else c for c in unicodedata.normalize("NFC", bare)
+    )
+    lowered = SPACES.sub(" ", lowered)
+    start, end = 0, len(lowered)
+    while start < end and unicodedata.category(lowered[start]) == "Zs":
+        start += 1
+    while end > start and unicodedata.category(lowered[end - 1]) == "Zs":
+        end -= 1
+    return lowered[start:end]
+
+
+def _fragment(value: object, *, required: bool) -> bool:
+    if value is None:
+        return not required
+    if not isinstance(value, str) or value == "" or "," in value or "@" in value:
+        return False
+    return fragment(value) == value
+
+
+def _affiliation_text_errors(event: dict[str, object]) -> list[str]:
+    errors = []
+    if not _fragment(event["text"], required=True):
+        errors.append("text")
+    if not _fragment(event["context"], required=False) or event["context"] == event["text"]:
+        errors.append("context")
+    for column, ror in (("institution_id", "ror"), ("not_institution_id", "not_ror")):
+        if not _id(event[column], INSTITUTION, required=False):
+            errors.append(column)
+        if not _id(event[ror], ROR, required=False) or (event[column] is None and event[ror] is not None):
+            errors.append(ror)
+    if event["institution_id"] is None and event["not_institution_id"] is None:
+        errors.append("institution_id: no dice ninguna institución")
+    elif event["institution_id"] == event["not_institution_id"]:
+        errors.append("not_institution_id: la misma institución")
+    return errors
 
 
 def event_errors(table: str, event: dict[str, object]) -> list[str]:
@@ -113,6 +158,8 @@ def event_errors(table: str, event: dict[str, object]) -> list[str]:
             errors.append("institution_id")
         if event["verdict"] not in VERDICTS:
             errors.append("verdict")
+    if table == "affiliation_text":
+        errors.extend(_affiliation_text_errors(event))
     other = AUTHOR_LINKS.get(table)
     if other is not None:
         valid = True
@@ -146,7 +193,7 @@ def read(folder: Path) -> tuple[dict[str, list[dict[str, object]]], list[str]]:
     version = schema.get("version") if isinstance(schema, dict) else None
     tables = TABLES.get(version) if isinstance(version, int) and not isinstance(version, bool) else None
     if tables is None or schema.get("files") != files(tables):
-        return {}, [f"esquema.json no es de las versiones 1, 2 o {VERSION} con sus ficheros ({files()})"]
+        return {}, [f"esquema.json no es de las versiones 1, 2, 3 o {VERSION} con sus ficheros ({files()})"]
     events: dict[str, list[dict[str, object]]] = {}
     for table in tables:
         columns = COLUMNS[table]

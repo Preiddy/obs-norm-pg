@@ -34,6 +34,19 @@ def same(number: int, child: str, main: str) -> dict[str, object]:
     return {"institution_id": child, "ror": None, "same_as_id": main, "same_as_ror": None, **stamp(number)}
 
 
+def text(number: int, **extra: object) -> dict[str, object]:
+    return {
+        "text": "instituto de energia solar",
+        "context": None,
+        "institution_id": "I1",
+        "ror": "03n6nwv02",
+        "not_institution_id": None,
+        "not_ror": None,
+        **stamp(number),
+        **extra,
+    }
+
+
 class Validar(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(tempfile.mkdtemp())
@@ -97,8 +110,8 @@ class Validar(unittest.TestCase):
     def test_a_missing_file_or_another_version_is_refused(self) -> None:
         (self.root / "decisiones" / "revocations.jsonl").unlink()
         self.assertEqual(validar.validate(self.root), ["falta revocations.jsonl"])
-        (self.root / "decisiones" / "esquema.json").write_text('{"version": 4}')
-        self.assertIn("versiones 1, 2 o 3", validar.validate(self.root)[0])
+        (self.root / "decisiones" / "esquema.json").write_text('{"version": 5}')
+        self.assertIn("versiones 1, 2, 3 o 4", validar.validate(self.root)[0])
 
     def to_version_2(self) -> None:
         schema = {"version": 2, "files": validar.files(validar.VERSION_2)}
@@ -107,10 +120,16 @@ class Validar(unittest.TestCase):
 
     def to_version_3(self) -> None:
         self.to_version_2()
-        schema = {"version": 3, "files": validar.files()}
+        schema = {"version": 3, "files": validar.files(validar.VERSION_3)}
         (self.root / "decisiones" / "esquema.json").write_text(json.dumps(schema))
         self.write("author_same")
         self.write("author_different")
+
+    def to_version_4(self) -> None:
+        self.to_version_3()
+        schema = {"version": 4, "files": validar.files()}
+        (self.root / "decisiones" / "esquema.json").write_text(json.dumps(schema))
+        self.write("affiliation_text")
 
     def test_version_2_adds_the_sampling_verdicts(self) -> None:
         self.to_version_2()
@@ -182,6 +201,43 @@ class Validar(unittest.TestCase):
         self.to_version_3()
         (self.root / "decisiones" / "author_different.jsonl").unlink()
         self.assertEqual(validar.validate(self.root), ["falta author_different.jsonl"])
+
+    def test_version_4_adds_the_affiliation_texts(self) -> None:
+        self.to_version_4()
+        self.write(
+            "affiliation_text",
+            text(1),
+            text(2, not_institution_id="I2", not_ror="02mhbdp94"),
+            text(3, institution_id=None, ror=None, not_institution_id="I3"),
+            text(4, text="centro de investigacion biomedica", context="granada"),
+        )
+        self.write("revocations", {**stamp(5), "revokes": {"type": "affiliation_text", "uid": uid(2)}})
+        self.assertEqual(validar.validate(self.root), [])
+
+    def test_a_bad_affiliation_text_is_refused(self) -> None:
+        self.to_version_4()
+        for field, extra in (
+            ("text", {"text": "Energía"}),
+            ("text", {"text": "instituto, madrid"}),
+            ("text", {"text": "ana@uni.ve"}),
+            ("text", {"text": None}),
+            ("context", {"context": " madrid"}),
+            ("context", {"context": "instituto de energia solar"}),
+            ("institution_id", {"institution_id": "A1"}),
+            ("ror", {"institution_id": None, "not_institution_id": "I2"}),
+            ("not_ror", {"not_ror": "02mhbdp94"}),
+            ("no dice ninguna", {"institution_id": None, "ror": None}),
+            ("la misma institución", {"not_institution_id": "I1"}),
+            ("reason", {"reason": None}),
+        ):
+            with self.subTest(**extra):
+                self.write("affiliation_text", text(1, **extra))
+                self.assertIn(field, " ".join(validar.validate(self.root)))
+
+    def test_version_4_needs_the_text_file(self) -> None:
+        self.to_version_4()
+        (self.root / "decisiones" / "affiliation_text.jsonl").unlink()
+        self.assertEqual(validar.validate(self.root), ["falta affiliation_text.jsonl"])
 
 
 if __name__ == "__main__":
