@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "files": [
+    "affiliation_double_yes.csv"
+  ],
+  "release": "2026-10-14",
+  "models": [
+    "deepseek/deepseek-v4.1-flash-1214",
+    "qwen/qwen4-35b-a3b"
+  ],
+  "prompt_sha256": "6b46402419936de1fcbd638d94ea9f8623a89b767abfbdbde4c1a15b291db6b0",
+  "complete": false,
+  "sample": {
+    "reviewed_at": "2026-12-25",
+    "right": 198,
+    "wrong": 2
+  }
+}

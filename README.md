@@ -34,6 +34,21 @@ Vale la decisión más reciente no anulada sobre cada institución (en «distint
 
 `python3 scripts/validar.py` comprueba el formato, el orden, las anulaciones y que el estado vigente no tenga ciclos, ni instituciones distintas y la misma a la vez, ni dos perfiles de autor separados que acaben en el mismo grupo de uniones. Lo ejecuta el CI en cada pull request.
 
+## Juicios de modelos
+
+`juicios/` guarda respuestas de modelos de lenguaje. **No son decisiones de una persona** y por eso no están en `decisiones/`.
+
+`affiliation_double_yes.csv` lista las direcciones en las que dos modelos coinciden en que la institución propuesta por la regla de cadenas es correcta (ADR 0026 del observatorio). Las propuestas sin ese doble «sí» no se aplican. Se han quitado las de la colaboración LIGO, porque la persona que revisó la muestra las dio por malas.
+
+| Columna | Qué es |
+|---|---|
+| `address_sha256` | Huella (sha256) de la dirección tal como la da OpenAlex en `raw_affiliation_strings`, en minúsculas, con espacios simples y sin espacios en los extremos. La dirección no se publica porque algunas llevan el nombre del autor; con los datos de OpenAlex se puede volver a calcular |
+| `institution_id` | La institución de OpenAlex |
+
+`esquema.json` dice con qué modelos y con qué snapshot de OpenAlex (`release`) se obtuvo, si la lista está completa (`complete`) y el resultado de la muestra que revisó una persona (`sample`). `instrucciones.txt` es el texto exacto que recibieron los modelos. Si cambian los modelos o las instrucciones, hace falta otra muestra.
+
+`python3 scripts/validar_juicios.py` comprueba el formato.
+
 ## Cómo colaborar
 
 Solo por **issue**: ver [CONTRIBUTING.md](CONTRIBUTING.md).
