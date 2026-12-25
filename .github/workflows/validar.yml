@@ -14,3 +14,5 @@ jobs:
         run: python3 -m unittest discover -s tests
       - name: Valida decisiones/
         run: python3 scripts/validar.py
+      - name: Valida juicios/
+        run: python3 scripts/validar_juicios.py
