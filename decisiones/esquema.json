@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 4,
   "files": [
     "institution_country.jsonl",
     "institution_same.jsonl",
@@ -7,6 +7,10 @@
     "institution_discard.jsonl",
     "institution_parent.jsonl",
     "author_person.jsonl",
+    "affiliation_verdict.jsonl",
+    "author_same.jsonl",
+    "author_different.jsonl",
+    "affiliation_text.jsonl",
     "revocations.jsonl"
   ]
 }
