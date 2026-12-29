@@ -5,14 +5,14 @@ Decisiones de normalización para **observa-iberoamerica** sobre datos de [OpenA
 Aquí se publica, para que cualquiera pueda consultarlo, qué se ha corregido sobre los datos de OpenAlex y por qué:
 
 - instituciones (iguales, distintas, madre e hija, país);
-- autores que no son personas;
+- autores que no son personas, perfiles de una misma persona y trabajos que no son de un perfil;
 - cadenas de afiliación asignadas a instituciones.
 
 Cada modelo del observatorio se construye a partir de un commit concreto de este repositorio, y ese commit queda registrado en el propio modelo.
 
 ## Formato
 
-`decisiones/` es un registro de eventos que solo crece: una línea JSON por decisión o anulación, en un fichero por tipo, ordenadas por `decided_at` y `uid`. `esquema.json` da la versión del formato y la lista de ficheros. La versión 2 añade `affiliation_verdict.jsonl`; la 3, `author_same.jsonl` y `author_different.jsonl`; y la 4, `affiliation_text.jsonl`; las versiones anteriores no los tienen y se siguen leyendo.
+`decisiones/` es un registro de eventos que solo crece: una línea JSON por decisión o anulación, en un fichero por tipo, ordenadas por `decided_at` y `uid`. `esquema.json` da la versión del formato y la lista de ficheros. La versión 2 añade `affiliation_verdict.jsonl`; la 3, `author_same.jsonl` y `author_different.jsonl`; la 4, `affiliation_text.jsonl`; y la 5, `author_not_work.jsonl`; las versiones anteriores no los tienen y se siguen leyendo.
 
 | Fichero | Qué dice |
 |---|---|
@@ -26,11 +26,12 @@ Cada modelo del observatorio se construye a partir de un commit concreto de este
 | `author_same.jsonl` | Dos perfiles de autor de OpenAlex (`author_id` y `same_as_id`, en ese orden: el primero es el menor) son la misma persona y se cuentan como una (ADR 0025 del observatorio). Exige `reason` y `evidence`. Los grupos salen de unir todas las vigentes |
 | `author_different.jsonl` | Dos perfiles de autor (`author_id` y `different_from_id`, el primero el menor) son personas distintas: la propuesta de unirlos no vuelve a salir. `reason` y `evidence` pueden ir vacíos |
 | `affiliation_text.jsonl` | Un trozo de la dirección (`text`, entre comas, en minúsculas y sin tildes) es de una institución (`institution_id`), no es de otra (`not_institution_id`), o las dos cosas. Con `context`, solo cuando la dirección lleva también ese otro trozo (ADR 0026 del observatorio). Exige `reason` y `evidence` |
+| `author_not_work.jsonl` | El trabajo (`work_id`) no es de la persona del perfil de autor (`author_id`) en que lo puso OpenAlex: esa autoría se queda sin autor (ADR 0028 del observatorio). `signature` es la firma tal como la da OpenAlex, o nula si no viene. No dice de quién es el trabajo. Exige `reason` y `evidence` |
 | `revocations.jsonl` | Anula la decisión de `revokes` (`type` y `uid`) |
 
-Campos comunes: `uid` (UUIDv7, crece con el momento en que se tomó la decisión), `decided_by` (sha256 de quien decide, nunca un nombre), `decided_at` (UTC), `reason`, `evidence` y `assisted_by` (la IA que ayudó, si alguna). Los identificadores son los cortos de OpenAlex (`I…`, `A…`) y los ROR van sin prefijo.
+Campos comunes: `uid` (UUIDv7, crece con el momento en que se tomó la decisión), `decided_by` (sha256 de quien decide, nunca un nombre), `decided_at` (UTC), `reason`, `evidence` y `assisted_by` (la IA que ayudó, si alguna). Los identificadores son los cortos de OpenAlex (`I…`, `A…`, `W…`) y los ROR van sin prefijo.
 
-Vale la decisión más reciente no anulada sobre cada institución (en «distintas», sobre cada pareja; en autores, sobre cada autor; en la revisión por muestreo, sobre cada autoría e institución propuesta; en los textos de afiliación, sobre cada texto con su contexto, donde las instituciones que se retiran se acumulan); si coinciden en el segundo, la de `uid` mayor.
+Vale la decisión más reciente no anulada sobre cada institución (en «distintas», sobre cada pareja; en autores, sobre cada autor; en los trabajos separados, sobre cada perfil, trabajo y firma; en la revisión por muestreo, sobre cada autoría e institución propuesta; en los textos de afiliación, sobre cada texto con su contexto, donde las instituciones que se retiran se acumulan); si coinciden en el segundo, la de `uid` mayor.
 
 `python3 scripts/validar.py` comprueba el formato, el orden, las anulaciones y que el estado vigente no tenga ciclos, ni instituciones distintas y la misma a la vez, ni dos perfiles de autor separados que acaben en el mismo grupo de uniones. Lo ejecuta el CI en cada pull request.
 

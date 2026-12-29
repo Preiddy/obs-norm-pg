@@ -12,7 +12,7 @@ import unicodedata
 from collections import deque
 from pathlib import Path
 
-VERSION = 4
+VERSION = 5
 FOLDER = "decisiones"
 COMMON = ("decided_by", "decided_at", "reason", "evidence", "assisted_by", "uid")
 COLUMNS = {
@@ -26,12 +26,14 @@ COLUMNS = {
     "author_same": ("author_id", "same_as_id", *COMMON),
     "author_different": ("author_id", "different_from_id", *COMMON),
     "affiliation_text": ("text", "context", "institution_id", "ror", "not_institution_id", "not_ror", *COMMON),
+    "author_not_work": ("author_id", "work_id", "signature", *COMMON),
     "revocations": (*COMMON, "revokes"),
 }
-VERSION_3 = tuple(table for table in COLUMNS if table != "affiliation_text")
+VERSION_4 = tuple(table for table in COLUMNS if table != "author_not_work")
+VERSION_3 = tuple(table for table in VERSION_4 if table != "affiliation_text")
 VERSION_2 = tuple(table for table in VERSION_3 if table not in ("author_same", "author_different"))
 VERSION_1 = tuple(table for table in VERSION_2 if table != "affiliation_verdict")
-TABLES = {1: VERSION_1, 2: VERSION_2, 3: VERSION_3, VERSION: tuple(COLUMNS)}
+TABLES = {1: VERSION_1, 2: VERSION_2, 3: VERSION_3, 4: VERSION_4, VERSION: tuple(COLUMNS)}
 WITHOUT_GROUNDS = frozenset({"institution_distinct", "affiliation_verdict", "author_different"})
 AUTHOR_LINKS = {"author_same": "same_as_id", "author_different": "different_from_id"}
 VERDICTS = frozenset({"right", "wrong", "unknown"})
@@ -158,6 +160,16 @@ def event_errors(table: str, event: dict[str, object]) -> list[str]:
             errors.append("institution_id")
         if event["verdict"] not in VERDICTS:
             errors.append("verdict")
+    if table == "author_not_work":
+        if not _id(event["author_id"], AUTHOR):
+            errors.append("author_id")
+        if not _id(event["work_id"], WORK):
+            errors.append("work_id")
+        signature = event["signature"]
+        if signature is not None and (not isinstance(signature, str) or signature == ""):
+            errors.append("signature")
+        elif signature is not None and EMAIL.search(signature):
+            errors.append("signature: correo")
     if table == "affiliation_text":
         errors.extend(_affiliation_text_errors(event))
     other = AUTHOR_LINKS.get(table)
@@ -193,7 +205,7 @@ def read(folder: Path) -> tuple[dict[str, list[dict[str, object]]], list[str]]:
     version = schema.get("version") if isinstance(schema, dict) else None
     tables = TABLES.get(version) if isinstance(version, int) and not isinstance(version, bool) else None
     if tables is None or schema.get("files") != files(tables):
-        return {}, [f"esquema.json no es de las versiones 1, 2, 3 o {VERSION} con sus ficheros ({files()})"]
+        return {}, [f"esquema.json no es de las versiones 1, 2, 3, 4 o {VERSION} con sus ficheros ({files()})"]
     events: dict[str, list[dict[str, object]]] = {}
     for table in tables:
         columns = COLUMNS[table]

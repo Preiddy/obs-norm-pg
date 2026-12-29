@@ -47,6 +47,10 @@ def text(number: int, **extra: object) -> dict[str, object]:
     }
 
 
+def not_work(number: int, **extra: object) -> dict[str, object]:
+    return {"author_id": "A1", "work_id": "W4", "signature": "Ana Paz", **stamp(number), **extra}
+
+
 class Validar(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(tempfile.mkdtemp())
@@ -110,8 +114,8 @@ class Validar(unittest.TestCase):
     def test_a_missing_file_or_another_version_is_refused(self) -> None:
         (self.root / "decisiones" / "revocations.jsonl").unlink()
         self.assertEqual(validar.validate(self.root), ["falta revocations.jsonl"])
-        (self.root / "decisiones" / "esquema.json").write_text('{"version": 5}')
-        self.assertIn("versiones 1, 2, 3 o 4", validar.validate(self.root)[0])
+        (self.root / "decisiones" / "esquema.json").write_text('{"version": 6}')
+        self.assertIn("versiones 1, 2, 3, 4 o 5", validar.validate(self.root)[0])
 
     def to_version_2(self) -> None:
         schema = {"version": 2, "files": validar.files(validar.VERSION_2)}
@@ -127,9 +131,15 @@ class Validar(unittest.TestCase):
 
     def to_version_4(self) -> None:
         self.to_version_3()
-        schema = {"version": 4, "files": validar.files()}
+        schema = {"version": 4, "files": validar.files(validar.VERSION_4)}
         (self.root / "decisiones" / "esquema.json").write_text(json.dumps(schema))
         self.write("affiliation_text")
+
+    def to_version_5(self) -> None:
+        self.to_version_4()
+        schema = {"version": 5, "files": validar.files()}
+        (self.root / "decisiones" / "esquema.json").write_text(json.dumps(schema))
+        self.write("author_not_work")
 
     def test_version_2_adds_the_sampling_verdicts(self) -> None:
         self.to_version_2()
@@ -238,6 +248,38 @@ class Validar(unittest.TestCase):
         self.to_version_4()
         (self.root / "decisiones" / "affiliation_text.jsonl").unlink()
         self.assertEqual(validar.validate(self.root), ["falta affiliation_text.jsonl"])
+
+    def test_version_5_adds_the_works_that_are_not_of_a_profile(self) -> None:
+        self.to_version_5()
+        self.write(
+            "author_not_work",
+            not_work(1),
+            not_work(2, work_id="W5", signature=None),
+            not_work(3, work_id="W6", signature="Paz,\u2028Ana"),
+        )
+        self.write("revocations", {**stamp(4), "revokes": {"type": "author_not_work", "uid": uid(2)}})
+        self.assertEqual(validar.validate(self.root), [])
+
+    def test_a_bad_separated_work_is_refused(self) -> None:
+        self.to_version_5()
+        for field, extra in (
+            ("author_id", {"author_id": "I1"}),
+            ("work_id", {"work_id": "A4"}),
+            ("work_id", {"work_id": None}),
+            ("signature", {"signature": ""}),
+            ("signature", {"signature": 7}),
+            ("signature: correo", {"signature": "Ana Paz ana@uni.ve"}),
+            ("reason", {"reason": None}),
+            ("evidence", {"evidence": " "}),
+        ):
+            with self.subTest(**extra):
+                self.write("author_not_work", not_work(1, **extra))
+                self.assertIn(field, " ".join(validar.validate(self.root)))
+
+    def test_version_5_needs_the_separated_works_file(self) -> None:
+        self.to_version_5()
+        (self.root / "decisiones" / "author_not_work.jsonl").unlink()
+        self.assertEqual(validar.validate(self.root), ["falta author_not_work.jsonl"])
 
 
 if __name__ == "__main__":
